@@ -1,0 +1,33 @@
+# Tenant secrets and generated env
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Runtime state (bind-mounted into containers)
+/data/*
+!/data/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# WorkStack runtime (never commit tenant credentials or cache)
+**/.workstack-config.json
+**/.workstack-cache/
+**/.plugin-config.json
+
+# OpenClaw runtime leftovers if someone runs locally
+openclaw.json
+mcporter.json
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

@@ -1,0 +1,105 @@
+# OpenClaw + local-broker-proxy on Ubuntu 24.04.
+#
+# Usage:
+#   cp .env.example .env          # then fill tenant secrets
+#   ./scripts/prepare-data-dir.sh
+#   docker compose up -d --build
+#
+# Tenant state lives in ./data (gitignored) so a later master program can
+# read/write AGENTS.md, IDENTITY.md, vault files, and openclaw.json on the host.
+
+name: openclaw
+
+services:
+  broker-proxy:
+    build:
+      context: ./docker/broker-proxy
+      dockerfile: Dockerfile
+    image: openclaw-broker-proxy:local
+    container_name: openclaw-broker-proxy
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      IDENTITY_ACCESS_URL: ${IDENTITY_ACCESS_URL:-}
+      TENANT_ID: ${TENANT_ID:-}
+      AGENT_ID: ${AGENT_ID:-}
+      AGENT_SECRET: ${AGENT_SECRET:-}
+      BROKER_URL: ${BROKER_URL:-}
+      REFRESH_BUFFER_SECONDS: ${REFRESH_BUFFER_SECONDS:-600}
+      BROKER_PROXY_HOST: ${BROKER_PROXY_HOST:-0.0.0.0}
+      BROKER_PROXY_PORT: ${BROKER_PROXY_PORT:-18790}
+    ports:
+      - "${PUBLISH_BROKER:-127.0.0.1:18790}:18790"
+    networks:
+      - openclaw
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18790/health', timeout=5)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 10s
+
+  openclaw:
+    build:
+      context: .
+      dockerfile: docker/openclaw/Dockerfile
+      args:
+        OPENCLAW_VERSION: ${OPENCLAW_VERSION:-2026.7.1-2}
+        QMD_VERSION: ${QMD_VERSION:-2.5.1}
+        MCPORTER_VERSION: ${MCPORTER_VERSION:-0.11.3}
+        DISCORD_PLUGIN_VERSION: ${DISCORD_PLUGIN_VERSION:-2026.7.1}
+    image: openclaw-gateway:local
+    container_name: openclaw-gateway
+    restart: unless-stopped
+    depends_on:
+      broker-proxy:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      HOME: /home/openclaw
+      OPENCLAW_HOME: ${OPENCLAW_HOME:-/home/openclaw/.openclaw}
+      WORKSPACE_DIR: ${WORKSPACE_DIR:-/home/openclaw/.openclaw/workspace}
+      OBSIDIAN_VAULT: ${OBSIDIAN_VAULT:-/data/obsidian}
+      QMD_BIN: ${QMD_BIN:-/usr/local/bin/qmd}
+      LOCAL_BROKER_URL: ${LOCAL_BROKER_URL:-http://broker-proxy:18790}
+      LOCAL_BROKER_API_KEY: ${LOCAL_BROKER_API_KEY:-local-dev-broker-key}
+      OPENCLAW_GATEWAY_PORT: ${OPENCLAW_GATEWAY_PORT:-18789}
+      OPENCLAW_GATEWAY_BIND: ${OPENCLAW_GATEWAY_BIND:-lan}
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:-}
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
+      FAL_KEY: ${FAL_KEY:-}
+      TZ: ${USER_TIMEZONE:-America/Chicago}
+    ports:
+      - "${PUBLISH_GATEWAY:-18789}:18789"
+    volumes:
+      - ./data/openclaw:/home/openclaw/.openclaw
+      - ./data/obsidian:/data/obsidian
+      - ./data/mcporter:/home/openclaw/.mcporter
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - openclaw
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "curl",
+          "-fsS",
+          "http://127.0.0.1:18789/healthz",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+
+networks:
+  openclaw:
+    driver: bridge

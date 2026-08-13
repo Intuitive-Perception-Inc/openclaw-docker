@@ -1,0 +1,2 @@
+# Runtime tenant state is created here by `scripts/prepare-data-dir.sh`.
+# Nothing in this directory should be committed.

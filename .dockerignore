@@ -1,0 +1,12 @@
+.git
+data
+.env
+.env.*
+docs
+deploy
+*.md
+!plugins/workstack/**/*.md
+!templates/**/*.md
+**/.DS_Store
+**/__pycache__
+**/.venv

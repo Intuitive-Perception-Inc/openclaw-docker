@@ -1,0 +1,10 @@
+# Copy to docker-compose.override.yml for local-only tweaks.
+# Compose auto-loads docker-compose.override.yml next to docker-compose.yml.
+#
+# services:
+#   openclaw:
+#     environment:
+#       FORCE_SEED: "0"
+#     volumes:
+#       # Example: also mount a host avatar
+#       - ./data/assets:/data/assets:ro
