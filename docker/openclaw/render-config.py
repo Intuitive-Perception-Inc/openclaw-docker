@@ -2,9 +2,14 @@
 """Seed templates and inject tenant/runtime values into OpenClaw state.
 
 Existing tenant files are never overwritten unless FORCE_SEED=1.
-openclaw.json, mcporter.json, qmd index.yml, and WorkStack config are
-created if missing, then patched every start so broker URL / paths /
-gateway token stay correct after a volume is reused.
+openclaw.json and WorkStack config are created if missing, then patched
+every start so the broker URL, vault path, gateway token, and memory
+search settings stay correct after a volume is reused.
+
+OpenClaw 2026.9 removed the QMD memory backend. Builtin memory indexes
+Markdown into a per-agent SQLite database. This renderer writes that
+shape and strips retired keys (memory.backend, memory.qmd,
+agents.defaults.memorySearch, imageGenerationModel) from older volumes.
 """
 
 from __future__ import annotations
@@ -13,6 +18,7 @@ import json
 import os
 import shutil
 import stat
+from datetime import date
 from pathlib import Path
 
 SEED_ROOT = Path(os.environ.get("OPENCLAW_SEED_ROOT", "/opt/openclaw"))
@@ -20,12 +26,18 @@ TEMPLATE_ROOT = SEED_ROOT / "templates"
 PLUGIN_ROOT = SEED_ROOT / "plugins"
 
 HOME = Path(os.environ.get("HOME", "/home/openclaw"))
-OPENCLAW_HOME = Path(os.environ.get("OPENCLAW_HOME", HOME / ".openclaw"))
+# OPENCLAW_STATE_DIR is the OpenClaw 2026.9 state directory. OPENCLAW_HOME
+# is accepted only as a legacy alias from this repo's earlier templates,
+# where it meant the state directory rather than the account home.
+OPENCLAW_HOME = Path(
+    os.environ.get("OPENCLAW_STATE_DIR")
+    or os.environ.get("OPENCLAW_HOME")
+    or (HOME / ".openclaw")
+)
 WORKSPACE_DIR = Path(os.environ.get("WORKSPACE_DIR", OPENCLAW_HOME / "workspace"))
 OBSIDIAN_VAULT = Path(os.environ.get("OBSIDIAN_VAULT", "/data/obsidian"))
-MCPORTER_HOME = Path(os.environ.get("MCPORTER_HOME", HOME / ".mcporter"))
-QMD_BIN = os.environ.get("QMD_BIN", "/usr/local/bin/qmd")
 FORCE_SEED = os.environ.get("FORCE_SEED", "0") == "1"
+OPENCLAW_VERSION = os.environ.get("OPENCLAW_VERSION", "2026.9.7")
 
 
 def env(name: str, default: str = "") -> str:
@@ -48,11 +60,11 @@ def substitutions() -> dict[str, str]:
         "USER_TIMEZONE": env("USER_TIMEZONE", "America/Chicago"),
         "COMPANY_NAME": env("COMPANY_NAME", "Intuitive Perception Inc."),
         "WEATHER_LOCATION": env("WEATHER_LOCATION", "72460"),
+        "OBSERVED_DATE": date.today().isoformat(),
         "OPENCLAW_HOME": str(OPENCLAW_HOME),
         "WORKSPACE_DIR": str(WORKSPACE_DIR),
         "OBSIDIAN_VAULT": str(OBSIDIAN_VAULT),
-        "QMD_BIN": QMD_BIN,
-        "PRIMARY_MODEL": env("PRIMARY_MODEL", "local-broker/DO-DeepSeek-V4-Flash"),
+        "PRIMARY_MODEL": env("PRIMARY_MODEL", "local-broker/DO-gpt6-luna"),
         "FALLBACK_MODEL": env("FALLBACK_MODEL", "local-broker/AzureGPT5.4-mini"),
         "WORKSTACK_ENABLED": env("WORKSTACK_ENABLED", "true"),
         "WORKSTACK_API_URL": env("WORKSTACK_API_URL", ""),
@@ -206,50 +218,6 @@ def seed_workstack(mapping: dict[str, str]) -> None:
     print(f"wrote {config_path}")
 
 
-def write_mcporter() -> None:
-    dest = MCPORTER_HOME / "mcporter.json"
-    payload = {
-        "mcpServers": {
-            "qmd": {
-                "command": QMD_BIN,
-                "args": ["mcp"],
-                "lifecycle": "keep-alive",
-                "env": {
-                    "XDG_CONFIG_HOME": str(OPENCLAW_HOME / "agents/main/qmd/xdg-config"),
-                    "QMD_CONFIG_DIR": str(OPENCLAW_HOME / "agents/main/qmd/xdg-config/qmd"),
-                    "XDG_CACHE_HOME": str(OPENCLAW_HOME / "agents/main/qmd/xdg-cache"),
-                    "NO_COLOR": "1",
-                },
-            }
-        }
-    }
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    print(f"wrote {dest}")
-
-
-def write_qmd_index() -> None:
-    dest = OPENCLAW_HOME / "agents/main/qmd/xdg-config/qmd/index.yml"
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    content = f"""collections:
-  memory-root-main:
-    path: {WORKSPACE_DIR}
-    pattern: MEMORY.md
-  memory-dir-main:
-    path: {WORKSPACE_DIR}/memory
-    pattern: "**/*.md"
-  obsidian:
-    path: {OBSIDIAN_VAULT}
-    pattern: "**/*.md"
-models:
-  embed: hf:ggml-org/embeddinggemma-300M-GGUF/embeddinggemma-300M-Q8_0.gguf
-  generate: hf:tobilu/qmd-query-expansion-1.7B-gguf/qmd-query-expansion-1.7B-q4_k_m.gguf
-  rerank: hf:ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF/qwen3-reranker-0.6b-q8_0.gguf
-"""
-    dest.write_text(content, encoding="utf-8")
-    print(f"wrote {dest}")
-
-
 def disabled_skills() -> dict:
     names = [
         "1password",
@@ -314,15 +282,260 @@ def disabled_skills() -> dict:
     return {name: {"enabled": False} for name in names}
 
 
+def broker_model_defs() -> list[dict]:
+    return [
+        {
+            "id": "AzureGPT5.4-mini",
+            "name": "Azure GPT 5.4 Mini (Local Broker)",
+            "reasoning": False,
+            "input": ["text"],
+            "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
+            "contextWindow": 128000,
+            "contextTokens": 100000,
+            "maxTokens": 4096,
+        },
+        {
+            "id": "DO-gpt5.4-mini",
+            "name": "GPT 5.4 Mini (Digital Ocean)",
+            "reasoning": True,
+            "input": ["text"],
+            "cost": {"input": 0.75, "output": 4.5, "cacheRead": 0, "cacheWrite": 0},
+            "contextWindow": 256000,
+            "contextTokens": 200000,
+            "maxTokens": 8192,
+        },
+        {
+            "id": "DO-gpt6-luna",
+            "name": "GPT 6 luna (Digital Ocean)",
+            "reasoning": True,
+            "input": ["text"],
+            "cost": {"input": 0.1, "output": 0.5, "cacheRead": 0, "cacheWrite": 0},
+            "contextWindow": 1000000,
+            "contextTokens": 200000,
+            "maxTokens": 8192,
+        },
+        {
+            "id": "DO-Gemma4",
+            "name": "Gemma 4 (Local Broker)",
+            "reasoning": True,
+            "input": ["text"],
+            "cost": {"input": 0.18, "output": 0.5, "cacheRead": 0, "cacheWrite": 0},
+            "contextWindow": 256000,
+            "contextTokens": 256000,
+            "maxTokens": 8192,
+        },
+        {
+            "id": "DO-gpt-oss-120b",
+            "name": "GPT OSS 120B (Digital Ocean)",
+            "reasoning": True,
+            "input": ["text"],
+            "cost": {"input": 0.75, "output": 4.5, "cacheRead": 0, "cacheWrite": 0},
+            "contextWindow": 256000,
+            "contextTokens": 200000,
+            "maxTokens": 8192,
+        },
+        {
+            "id": "DO-DeepSeek-V4-Flash",
+            "name": "DeepSeek V4 Flash (Digital Ocean)",
+            "reasoning": True,
+            "input": ["text"],
+            "cost": {"input": 0.08, "output": 0.25, "cacheRead": 0, "cacheWrite": 0},
+            "contextWindow": 1000000,
+            "contextTokens": 1000000,
+            "maxTokens": 8192,
+        },
+    ]
+
+
+def selected_models(primary: str, fallback: str, compaction: str) -> list[str]:
+    refs = [f"local-broker/{model['id']}" for model in broker_model_defs()]
+    if truthy("GITHUB_COPILOT_ENABLED", "false"):
+        refs = [
+            "github-copilot/claude-opus-4.7",
+            "github-copilot/claude-haiku-4.5",
+            *refs,
+        ]
+    for extra in (primary, fallback, compaction):
+        if extra and extra not in refs:
+            refs.append(extra)
+    return refs
+
+
+def extra_path_value(entry: object) -> str:
+    if isinstance(entry, str):
+        return entry
+    if isinstance(entry, dict):
+        path = entry.get("path")
+        return path if isinstance(path, str) else ""
+    return ""
+
+
+def memory_config(existing: dict | None = None) -> dict:
+    """Builtin memory. Provider `none` is keyword search, matching the reference install."""
+    vault = str(OBSIDIAN_VAULT)
+    memory: dict = {"citations": "auto", "search": {"provider": "none", "extraPaths": [vault]}}
+    if isinstance(existing, dict):
+        previous = existing.get("memory")
+        if isinstance(previous, dict):
+            citations = previous.get("citations")
+            if isinstance(citations, str) and citations:
+                memory["citations"] = citations
+            search = previous.get("search")
+            if isinstance(search, dict):
+                kept = {
+                    key: value
+                    for key, value in search.items()
+                    if key not in {"qmd"}
+                }
+                memory["search"].update(kept)
+                paths = memory["search"].get("extraPaths")
+                if not isinstance(paths, list):
+                    paths = []
+                memory["search"]["extraPaths"] = paths
+
+        legacy_search = existing.get("agents", {}).get("defaults", {}).get("memorySearch")
+        if isinstance(legacy_search, dict):
+            legacy_paths = legacy_search.get("extraPaths")
+            if isinstance(legacy_paths, list):
+                memory["search"].setdefault("extraPaths", [])
+                memory["search"]["extraPaths"].extend(legacy_paths)
+
+    search = memory["search"]
+    requested = env("MEMORY_SEARCH_PROVIDER", "")
+    provider = search.get("provider")
+    if requested:
+        search["provider"] = requested
+    elif provider in (None, "", "qmd", "auto"):
+        search["provider"] = "none"
+
+    paths = [entry for entry in search.get("extraPaths", []) if extra_path_value(entry)]
+    if not any(extra_path_value(entry) == vault for entry in paths):
+        paths.append(vault)
+    search["extraPaths"] = paths
+    return memory
+
+
+def media_models(existing_agents: dict | None = None) -> dict:
+    image = {
+        "primary": env("IMAGE_GEN_PRIMARY", "fal-ai/imagen4/fast"),
+        "fallbacks": [
+            "fal/fal-ai/nano-banana-2",
+            "fal/fal-ai/recraft/v4.1/utility/text-to-image",
+            "fal/fal-ai/flux/dev",
+        ],
+    }
+    if isinstance(existing_agents, dict):
+        current = existing_agents.get("mediaModels")
+        if isinstance(current, dict) and current.get("image"):
+            return current
+        legacy = existing_agents.get("imageGenerationModel")
+        if isinstance(legacy, dict) and legacy.get("primary"):
+            return {"image": legacy}
+    return {"image": image}
+
+
+def apply_runtime_patches(existing: dict) -> dict:
+    """Drop 2026.7-era keys and re-apply fields that must follow the container."""
+    primary = env("PRIMARY_MODEL", "local-broker/DO-gpt6-luna")
+    fallback = env("FALLBACK_MODEL", "local-broker/AzureGPT5.4-mini")
+    compaction_model = env("COMPACTION_MODEL", fallback)
+
+    memory = memory_config(existing)
+    agents = existing.setdefault("agents", {}).setdefault("defaults", {})
+    legacy_image = agents.get("imageGenerationModel")
+    agents.pop("memorySearch", None)
+    agents.pop("imageGenerationModel", None)
+    agents["workspace"] = str(WORKSPACE_DIR)
+    image_source = dict(agents)
+    if legacy_image is not None:
+        image_source["imageGenerationModel"] = legacy_image
+    agents["mediaModels"] = media_models(image_source)
+    heartbeat = agents.get("heartbeat")
+    if isinstance(heartbeat, dict):
+        heartbeat.pop("includeSystemPromptSection", None)
+    compaction = agents.get("compaction")
+    if isinstance(compaction, dict):
+        compaction.pop("truncateAfterCompaction", None)
+        compaction.pop("reserveTokensFloor", None)
+        if compaction_model:
+            compaction["model"] = compaction_model
+    pruning = agents.get("contextPruning")
+    if isinstance(pruning, dict):
+        pruning.pop("keepLastAssistants", None)
+        pruning.pop("minPrunableToolChars", None)
+
+    agents.setdefault("model", {})
+    if primary:
+        agents["model"]["primary"] = primary
+    if fallback:
+        agents["model"]["fallbacks"] = [fallback]
+
+    refs = selected_models(primary, fallback, compaction_model)
+    models_map = agents.setdefault("models", {})
+    if isinstance(models_map, dict):
+        for ref in refs:
+            models_map.setdefault(ref, {})
+    allow = agents.setdefault("modelPolicy", {}).setdefault("allow", [])
+    if isinstance(allow, list):
+        for ref in refs:
+            if ref not in allow:
+                allow.append(ref)
+
+    providers = (
+        existing.setdefault("models", {})
+        .setdefault("providers", {})
+        .setdefault("local-broker", {})
+    )
+    providers["baseUrl"] = env("LOCAL_BROKER_URL", "http://broker-proxy:18790")
+    providers["apiKey"] = env("LOCAL_BROKER_API_KEY", "local-dev-broker-key")
+    providers.setdefault("api", "openai-completions")
+    providers["authHeader"] = True
+    catalog = providers.setdefault("models", [])
+    if isinstance(catalog, list):
+        have = {item.get("id") for item in catalog if isinstance(item, dict)}
+        for model in broker_model_defs():
+            if model["id"] not in have:
+                catalog.append(model)
+
+    gateway = existing.setdefault("gateway", {})
+    if env("OPENCLAW_GATEWAY_TOKEN"):
+        gateway.setdefault("auth", {})["token"] = env("OPENCLAW_GATEWAY_TOKEN")
+        gateway.setdefault("auth", {})["mode"] = "token"
+    gateway["bind"] = env("OPENCLAW_GATEWAY_BIND", "lan")
+    gateway["port"] = int(env("OPENCLAW_GATEWAY_PORT", "18789"))
+    gateway.setdefault("mode", "local")
+    tailscale = gateway.get("tailscale")
+    if isinstance(tailscale, dict):
+        tailscale.pop("resetOnExit", None)
+
+    existing["memory"] = memory
+
+    meta = existing.setdefault("meta", {})
+    meta["lastTouchedVersion"] = OPENCLAW_VERSION
+    migrations = meta.setdefault("migrations", {})
+    if isinstance(migrations, dict):
+        migrations["modelPolicyAllowlist"] = True
+        migrations["utilityModelSeparation"] = True
+
+    # The 2026.9 schema has no ui.assistant. A leftover key rejects the file.
+    ui = existing.get("ui")
+    if isinstance(ui, dict):
+        ui.pop("assistant", None)
+        if not ui:
+            existing.pop("ui", None)
+
+    return existing
+
+
 def build_openclaw_config() -> dict:
     workspace = str(WORKSPACE_DIR)
-    vault = str(OBSIDIAN_VAULT)
     broker_url = env("LOCAL_BROKER_URL", "http://broker-proxy:18790")
-    primary = env("PRIMARY_MODEL", "local-broker/DO-DeepSeek-V4-Flash")
+    primary = env("PRIMARY_MODEL", "local-broker/DO-gpt6-luna")
     fallback = env("FALLBACK_MODEL", "local-broker/AzureGPT5.4-mini")
     compaction = env("COMPACTION_MODEL", fallback)
     discord_enabled = truthy("DISCORD_ENABLED", "true")
     workstack_enabled = truthy("WORKSTACK_ENABLED", "true")
+    copilot_enabled = truthy("GITHUB_COPILOT_ENABLED", "false")
     guild_id = env("DISCORD_GUILD_ID", "")
     allow_from = [x for x in env("DISCORD_ALLOW_FROM", "").split(",") if x]
     owner = env("DISCORD_OWNER", "")
@@ -362,49 +575,36 @@ def build_openclaw_config() -> dict:
     if owner and "change-me" not in owner:
         commands["ownerAllowFrom"] = [owner]
 
-    return {
+    refs = selected_models(primary, fallback, compaction)
+    generated = {
+        "meta": {
+            "lastTouchedVersion": OPENCLAW_VERSION,
+            "migrations": {
+                "modelPolicyAllowlist": True,
+                "utilityModelSeparation": True,
+            },
+        },
         "agents": {
             "defaults": {
                 "workspace": workspace,
-                "memorySearch": {
-                    "provider": "qmd",
-                    "extraPaths": [vault],
-                },
-                "models": {
-                    "github-copilot/claude-opus-4.7": {},
-                    "github-copilot/claude-haiku-4.5": {},
-                    "local-broker/AzureGPT5.4-mini": {},
-                    "local-broker/DO-gpt5.4-mini": {},
-                    "local-broker/DO-gpt-oss-120b": {},
-                    "local-broker/DO-Gemma4": {},
-                    "local-broker/DO-DeepSeek-V4-Flash": {},
-                },
+                "models": {ref: {} for ref in refs},
                 "model": {
                     "primary": primary,
                     "fallbacks": [fallback],
                 },
-                "imageGenerationModel": {
-                    "primary": env("IMAGE_GEN_PRIMARY", "fal-ai/imagen4/fast"),
-                    "fallbacks": [
-                        "fal/fal-ai/nano-banana-2",
-                        "fal/fal-ai/recraft/v4.1/utility/text-to-image",
-                        "fal/fal-ai/flux/dev",
-                    ],
-                },
+                "modelPolicy": {"allow": refs},
+                "mediaModels": media_models(None),
                 "contextInjection": "continuation-skip",
                 "heartbeat": {
                     "every": "30m",
-                    "includeSystemPromptSection": False,
                     "isolatedSession": True,
                     "lightContext": True,
                 },
                 "bootstrapTotalMaxChars": 30000,
                 "compaction": {
                     "mode": "safeguard",
-                    "truncateAfterCompaction": True,
                     "maxActiveTranscriptBytes": "3mb",
                     "keepRecentTokens": 40000,
-                    "reserveTokensFloor": 32768,
                     "notifyUser": True,
                     "model": compaction,
                     "memoryFlush": {"enabled": True, "softThresholdTokens": 6000},
@@ -412,8 +612,6 @@ def build_openclaw_config() -> dict:
                 "contextPruning": {
                     "mode": "cache-ttl",
                     "ttl": "5m",
-                    "keepLastAssistants": 3,
-                    "minPrunableToolChars": 30000,
                 },
             }
         },
@@ -425,58 +623,7 @@ def build_openclaw_config() -> dict:
                     "api": "openai-completions",
                     "apiKey": env("LOCAL_BROKER_API_KEY", "local-dev-broker-key"),
                     "authHeader": True,
-                    "models": [
-                        {
-                            "id": "AzureGPT5.4-mini",
-                            "name": "Azure GPT 5.4 Mini (Local Broker)",
-                            "reasoning": False,
-                            "input": ["text"],
-                            "cost": {"input": 0, "output": 0},
-                            "contextWindow": 128000,
-                            "contextTokens": 100000,
-                            "maxTokens": 4096,
-                        },
-                        {
-                            "id": "DO-gpt5.4-mini",
-                            "name": "GPT 5.4 Mini (Digital Ocean)",
-                            "reasoning": True,
-                            "input": ["text"],
-                            "cost": {"input": 0.75, "output": 4.5},
-                            "contextWindow": 256000,
-                            "contextTokens": 200000,
-                            "maxTokens": 8192,
-                        },
-                        {
-                            "id": "DO-Gemma4",
-                            "name": "Gemma 4 (Local Broker)",
-                            "reasoning": True,
-                            "input": ["text"],
-                            "cost": {"input": 0.18, "output": 0.5},
-                            "contextWindow": 256000,
-                            "contextTokens": 256000,
-                            "maxTokens": 8192,
-                        },
-                        {
-                            "id": "DO-gpt-oss-120b",
-                            "name": "GPT OSS 120B (Digital Ocean)",
-                            "reasoning": True,
-                            "input": ["text"],
-                            "cost": {"input": 0.75, "output": 4.5},
-                            "contextWindow": 256000,
-                            "contextTokens": 200000,
-                            "maxTokens": 8192,
-                        },
-                        {
-                            "id": "DO-DeepSeek-V4-Flash",
-                            "name": "DeepSeek V4 Flash (Digital Ocean)",
-                            "reasoning": True,
-                            "input": ["text"],
-                            "cost": {"input": 0.08, "output": 0.25},
-                            "contextWindow": 1000000,
-                            "contextTokens": 1000000,
-                            "maxTokens": 8192,
-                        },
-                    ],
+                    "models": broker_model_defs(),
                 }
             },
         },
@@ -488,7 +635,21 @@ def build_openclaw_config() -> dict:
             },
             "port": int(env("OPENCLAW_GATEWAY_PORT", "18789")),
             "bind": env("OPENCLAW_GATEWAY_BIND", "lan"),
-            "tailscale": {"mode": "off", "resetOnExit": False},
+            "tailscale": {"mode": "off"},
+            "nodes": {
+                "commands": {
+                    "deny": [
+                        "camera.snap",
+                        "camera.clip",
+                        "screen.record",
+                        "contacts.add",
+                        "calendar.add",
+                        "reminders.add",
+                        "sms.send",
+                        "sms.search",
+                    ]
+                }
+            },
         },
         "session": {"dmScope": "per-channel-peer"},
         "tools": {
@@ -497,7 +658,7 @@ def build_openclaw_config() -> dict:
         },
         "plugins": {
             "entries": {
-                "github-copilot": {"enabled": truthy("GITHUB_COPILOT_ENABLED", "false")},
+                "github-copilot": {"enabled": copilot_enabled},
                 "duckduckgo": {"enabled": True},
                 "discord": {"enabled": discord_enabled},
                 "fal": {"enabled": bool(env("FAL_KEY"))},
@@ -505,44 +666,17 @@ def build_openclaw_config() -> dict:
                 "canvas": {"enabled": False},
             }
         },
-        "memory": {
-            "backend": "qmd",
-            "citations": "auto",
-            "qmd": {
-                "command": QMD_BIN,
-                "searchMode": "vsearch",
-                "includeDefaultMemory": True,
-                "paths": [{"name": "obsidian", "path": vault, "pattern": "**/*.md"}],
-                "mcporter": {
-                    "enabled": True,
-                    "serverName": "qmd",
-                    "startDaemon": True,
-                },
-                "update": {
-                    "onBoot": True,
-                    "interval": "30m",
-                    "embedInterval": "60m",
-                    "debounceMs": 30000,
-                    "embedTimeoutMs": 300000,
-                },
-                "limits": {"timeoutMs": 120000},
-                "scope": {"default": "allow", "rules": []},
-            },
-        },
+        "memory": memory_config(None),
         "skills": {
             "install": {"nodeManager": "npm"},
             "entries": skills,
             "load": {"extraDirs": extra_dirs},
         },
-        "ui": {
-            "assistant": {
-                "name": env("ASSISTANT_NAME", "Darling"),
-            }
-        },
         "channels": channels,
         "messages": {"groupChat": {"visibleReplies": "message_tool"}},
         "commands": commands,
     }
+    return generated
 
 
 def write_openclaw_config() -> None:
@@ -557,38 +691,12 @@ def write_openclaw_config() -> None:
             print(f"WARNING: {dest} is not valid JSON; rewriting from template")
             dest.write_text(json.dumps(generated, indent=2) + "\n", encoding="utf-8")
             return
-
-        # Patch only runtime-critical fields so a master program can edit the rest.
-        agents = existing.setdefault("agents", {}).setdefault("defaults", {})
-        agents["workspace"] = str(WORKSPACE_DIR)
-        agents.setdefault("memorySearch", {})["extraPaths"] = [str(OBSIDIAN_VAULT)]
-        agents.setdefault("model", {})
-        if env("PRIMARY_MODEL"):
-            agents["model"]["primary"] = env("PRIMARY_MODEL")
-        if env("FALLBACK_MODEL"):
-            agents["model"]["fallbacks"] = [env("FALLBACK_MODEL")]
-
-        providers = (
-            existing.setdefault("models", {})
-            .setdefault("providers", {})
-            .setdefault("local-broker", {})
-        )
-        providers["baseUrl"] = env("LOCAL_BROKER_URL", "http://broker-proxy:18790")
-        providers["apiKey"] = env("LOCAL_BROKER_API_KEY", "local-dev-broker-key")
-
-        gateway = existing.setdefault("gateway", {})
-        if env("OPENCLAW_GATEWAY_TOKEN"):
-            gateway.setdefault("auth", {})["token"] = env("OPENCLAW_GATEWAY_TOKEN")
-        gateway["bind"] = env("OPENCLAW_GATEWAY_BIND", "lan")
-        gateway["port"] = int(env("OPENCLAW_GATEWAY_PORT", "18789"))
-
-        qmd = existing.setdefault("memory", {}).setdefault("qmd", {})
-        qmd["command"] = QMD_BIN
-        qmd["paths"] = [
-            {"name": "obsidian", "path": str(OBSIDIAN_VAULT), "pattern": "**/*.md"}
-        ]
-
-        dest.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
+        if not isinstance(existing, dict):
+            print(f"WARNING: {dest} is not a JSON object; rewriting from template")
+            dest.write_text(json.dumps(generated, indent=2) + "\n", encoding="utf-8")
+            return
+        patched = apply_runtime_patches(existing)
+        dest.write_text(json.dumps(patched, indent=2) + "\n", encoding="utf-8")
         print(f"patched {dest}")
         return
 
@@ -604,19 +712,16 @@ def main() -> None:
         WORKSPACE_DIR / "scripts",
         WORKSPACE_DIR / "skills",
         OPENCLAW_HOME / "plugin-skills",
-        OPENCLAW_HOME / "agents" / "main" / "qmd" / "xdg-config" / "qmd",
-        OPENCLAW_HOME / "agents" / "main" / "qmd" / "xdg-cache",
+        OPENCLAW_HOME / "extensions",
+        OPENCLAW_HOME / "agents" / "main" / "agent",
         OPENCLAW_HOME / "tmp",
         OBSIDIAN_VAULT,
-        MCPORTER_HOME,
     ):
         path.mkdir(parents=True, exist_ok=True)
 
     seed_workspace(mapping)
     seed_vault(mapping)
     seed_workstack(mapping)
-    write_mcporter()
-    write_qmd_index()
     write_openclaw_config()
     print("render-config complete")
 

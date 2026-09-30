@@ -2,22 +2,24 @@
 
 Lean workspace for injected context. Everything else lives in `{{OBSIDIAN_VAULT}}/`.
 
-## Workspace Root (12 core files)
+OpenClaw 2026.9 reads `AGENTS.md`, `SOUL.md`, `IDENTITY.md`, `USER.md`, and `MEMORY.md`. It does not read `HEARTBEAT.md` or `TOOLS.md`. Local tool notes belong in the `## Tools` section of `AGENTS.md`. Heartbeat instructions belong in the monitor scratch.
+
+## Workspace Root
 
 | File | Purpose |
 | --- | --- |
-| AGENTS.md | Contract, policies, source-of-truth rules |
+| AGENTS.md | Contract, source-of-truth rules, local tool notes |
 | SOUL.md | Persona and tone |
 | POLICIES.md | Pointer to AGENTS.md |
-| IDENTITY.md | Assistant metadata |
-| USER.md | Human profile |
-| MEMORY.md | Curated long-term memory |
-| HEARTBEAT.md | Heartbeat checklist |
-| TOOLS.md | Local paths and commands |
+| IDENTITY.md | Assistant name, vibe, emoji, portrait notes |
+| USER.md | Directive user model (dated active / superseded) |
+| MEMORY.md | Curated long-term memory (main session only) |
 | ARCHIVE.md | Completed work summary |
 | DECISIONS.md | Active decisions (3-month lifecycle) |
 | TEAM.md | Team profiles |
 | TEAM-SUMMARY.md | Quick team reference |
+
+`DREAMS.md` appears when dreaming writes a diary entry. It is not required at seed time.
 
 ## Approved Folders
 
@@ -29,7 +31,7 @@ workspace/
 └── _archived/    # superseded workspace files
 ```
 
-## External Obsidian Vault
+## External Markdown Vault
 
 **Location:** `{{OBSIDIAN_VAULT}}/`
 
@@ -40,19 +42,23 @@ obsidian/
 └── Research/
 ```
 
+The Obsidian desktop app is optional and is not installed in the container. Builtin memory search indexes this tree through `memory.search.extraPaths`.
+
 ## Placement Decision Tree
 
-1. Core contract/persona file? → workspace root
-2. Daily log? → `memory/YYYY-MM-DD.md`
-3. Task doc? → `obsidian/Projects/[Project]/TASK-*.md`
-4. Project doc? → `obsidian/Projects/[Project]/`
-5. Ops/audit/runbook? → `obsidian/Operations/`
-6. Old/superseded? → `workspace/_archived/`
+1. Core contract or persona file? → workspace root
+2. Stable user preference? → `USER.md` directive
+3. Durable non-profile fact? → `MEMORY.md`
+4. Daily log? → `memory/YYYY-MM-DD.md`
+5. Task doc? → `obsidian/Projects/[Project]/TASK-*.md`
+6. Project doc? → `obsidian/Projects/[Project]/`
+7. Ops, audit, or runbook? → `obsidian/Operations/`
+8. Old or superseded? → `workspace/_archived/`
 
 ## Tasks
 
 **WorkStack only.** No markdown task duplicates.
 
-## QMD
+## Memory index
 
-Vault is indexed via OpenClaw `memory.qmd`. Retrieval layer only.
+Builtin SQLite memory indexes `MEMORY.md`, `USER.md`, `memory/*.md`, and this vault. Keyword search is the default (`memory.search.provider` = `none`). The index is derived. Markdown files remain the source of truth.

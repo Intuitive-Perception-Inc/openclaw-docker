@@ -10,7 +10,7 @@ templated workspace travel with it.
 - **Minimum:** `Standard_B2s` (2 vCPU / 4 GB)
 - **Comfortable:** `Standard_B2ms` or D-series with 8 GB
 - Image: Ubuntu 24.04 LTS
-- Disk: 64 GB+ Premium SSD (QMD models + sessions)
+- Disk: 40 GB+ Premium SSD (sessions, the memory index, and the vault)
 - NIC: private IP; public IP only if you skip Azure Bastion / App Gateway
 
 ## Network
@@ -53,6 +53,6 @@ That disk is what you snapshot for backup.
 
 - Azure Files / disk snapshots for `data/`
 - Key Vault → `.env` injection instead of a file on disk
-- Container Apps / ACA only after QMD memory and long-lived Discord
-  WebSocket behaviour are proven on a VM (the Mac install is a
-  long-running process, not a request-scoped function)
+- Container Apps / ACA only after long-lived Discord WebSocket behaviour
+  is proven on a VM (the Mac install is a long-running process, not a
+  request-scoped function)

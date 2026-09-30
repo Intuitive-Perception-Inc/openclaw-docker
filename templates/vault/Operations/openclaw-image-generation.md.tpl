@@ -2,6 +2,8 @@
 
 Optional. Requires `FAL_KEY` in the tenant `.env` so the `fal` plugin is enabled.
 
+Config: `openclaw.json` → `agents.defaults.mediaModels.image`.
+
 | Request | Model |
 | --- | --- |
 | Image of the assistant | tenant-specific portrait model (see IDENTITY.md) |

@@ -7,8 +7,8 @@ This is a runbook, not automation. Terraform / a master control plane come later
 
 ## Droplet size
 
-- **Minimum:** 2 vCPU / 4 GB / 80 GB SSD (QMD models + session logs grow)
-- **Comfortable:** 4 GB is tight during first embed; 8 GB is better
+- **Minimum:** 2 vCPU / 4 GB / 40 GB SSD (session SQLite and the vault grow; there is no QMD model download)
+- **Build note:** `docker compose build` is tight on a 2 GB host. Prefer 4 GB.
 - Region: closest to the tenant
 - Image: **Ubuntu 24.04 LTS** (clean, not a Marketplace 1-click)
 - Auth: SSH key

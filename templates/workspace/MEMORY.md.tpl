@@ -1,6 +1,8 @@
 # MEMORY.md - Long-Term Curated Memories
 
-Distilled facts that materially help {{ASSISTANT_NAME}} help {{USER_NAME}}. Rules live in `AGENTS.md`.
+Durable non-profile facts that help {{ASSISTANT_NAME}} help {{USER_NAME}}. Preferences belong in `USER.md`. Rules live in `AGENTS.md`.
+
+Load this file only in the main private session. Do not load it in group chats.
 
 ---
 
@@ -16,26 +18,27 @@ Distilled facts that materially help {{ASSISTANT_NAME}} help {{USER_NAME}}. Rule
 
 - **Tasks:** WorkStack via `{{OPENCLAW_HOME}}/plugin-skills/workstack/workstack-plugin.sh`
 - **Cache:** `{{OPENCLAW_HOME}}/plugin-skills/workstack/.workstack-cache/<tenant>/`
-- **Docs:** `{{OBSIDIAN_VAULT}}/` (QMD-indexed; retrieval only)
+- **Docs:** `{{OBSIDIAN_VAULT}}/` (indexed by builtin memory search; Markdown stays authoritative)
 - **Daily logs:** `memory/YYYY-MM-DD.md`
-- **QMD:** OpenClaw manages updates + embeds; no manual embed in heartbeat/cron
+- **Memory index:** per-agent SQLite at `agents/main/agent/openclaw-agent.sqlite`. Rebuild with `openclaw memory index --force` when the provider or sources change. Do not delete that database to reset memory.
 
 ---
 
 ## Durable Learnings
 
 - Do not duplicate WorkStack items in markdown memory files.
-- If recent daily notes are sparse, rely on curated memory plus live sources; do not invent continuity.
-- WorkStack is the sole task backend; GoalTaskManager remains deprecated.
+- If recent daily notes are sparse, rely on curated memory plus live sources. Do not invent continuity.
+- WorkStack is the sole task backend. GoalTaskManager remains deprecated.
+- Dreaming promotes qualified short-term signals into this file. Keep it a curated summary, about 3–5 KB.
 - **Last memory maintenance:** _(none yet)_
 
 ---
 
 ## Communication
 
-- Warm, direct, human — not corporate. Concise and opinionated when it fits.
+- Warm, direct, human. Concise and opinionated when it fits.
 - Avoid duplicating WorkStack items in memory.
 
 ---
 
-Keep this file curated (~3–5 KB). Trim stale priorities as work shifts.
+Trim stale priorities as work shifts.

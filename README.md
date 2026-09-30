@@ -1,36 +1,38 @@
 # OpenClaw Docker (Ubuntu)
 
 Reproducible Ubuntu 24.04 Compose stack for the working Mac OpenClaw
-install: gateway + Discord + QMD/Obsidian memory + local-broker-proxy.
+install: gateway + Discord + builtin memory + local-broker-proxy.
 
 This repo is the start of a tenant-ready runtime. Secrets stay in `.env`.
-Identity files (`AGENTS.md`, `IDENTITY.md`, …) are templates that seed a
-host volume a later master program can manage.
+Identity files (`AGENTS.md`, `IDENTITY.md`, `USER.md`, …) are templates that
+seed a host volume a later master program can manage.
 
 | Doc | Contents |
 | --- | --- |
 | [docs/EVALUATION.md](docs/EVALUATION.md) | What the current Mac install actually is |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Service / volume / injection design |
 | [docs/TENANT.md](docs/TENANT.md) | What to change per tenant |
-| [deploy/digitalocean.md](deploy/digitalocean.md) | Droplet runbook (later) |
-| [deploy/azure.md](deploy/azure.md) | Azure VM runbook (later) |
+| [deploy/digitalocean.md](deploy/digitalocean.md) | Droplet runbook |
+| [deploy/azure.md](deploy/azure.md) | Azure VM runbook |
 
 ## What runs
 
 | Service | Image base | Listens | Purpose |
 | --- | --- | --- | --- |
-| `openclaw` | Ubuntu 24.04 + Node 24 | `:18789` | Gateway, Discord, QMD, workspace |
+| `openclaw` | Ubuntu 24.04 + Node 24.21.0 | `:18789` | Gateway, Discord, builtin memory, workspace |
 | `broker-proxy` | Ubuntu 24.04 + Python 3.12 | `:18790` (host loopback) | Mints IdentityAccess JWTs, forwards to IntuitiveAIBroker |
 
-The remote broker / IdentityAccess stay hosted. Same as the Mac.
+The remote broker and IdentityAccess stay hosted. Same as the Mac.
 
-**Obsidian desktop is not installed.** Memory is a markdown vault at
-`/data/obsidian`, indexed by QMD — that is how the Mac already works.
+**Obsidian desktop is not installed.** Memory is Markdown in the workspace
+plus a vault at `/data/obsidian`. OpenClaw's builtin engine indexes those
+files into a per-agent SQLite database. The reference install uses keyword
+search (`memory.search.provider` = `none`). QMD was removed in OpenClaw 2026.9.
 
 ## Quick start (local Docker)
 
-Prerequisites: Docker Engine or Docker Desktop with Compose v2, ~4 GB RAM
-for a comfortable first QMD embed.
+Prerequisites: Docker Engine or Docker Desktop with Compose v2. The image
+build needs outbound HTTPS to nodejs.org and the npm registry.
 
 ```bash
 cd /Users/seancorder/Projects/openclaw-docker   # or wherever you cloned this
@@ -39,15 +41,15 @@ cd /Users/seancorder/Projects/openclaw-docker   # or wherever you cloned this
 # edit .env: AGENT_ID, AGENT_SECRET, DISCORD_* at minimum
 
 make up                       # prepare data/ , build, start
-make logs                     # watch first-boot QMD / Discord connect
+make logs                     # watch Discord plugin install and gateway start
 make verify                   # /health + /healthz
 ```
 
-Control UI: http://127.0.0.1:18789/  
+Control UI: http://127.0.0.1:18789/
 Paste `OPENCLAW_GATEWAY_TOKEN` from `.env` into Settings.
 
-First boot downloads QMD GGUF models into `data/openclaw/agents/main/qmd/xdg-cache`
-(needs outbound HTTPS to Hugging Face, on the order of 2 GB).
+First boot installs `@openclaw/discord` into the state volume when Discord
+is enabled. Later boots reuse that install.
 
 ## Project layout
 
@@ -59,7 +61,7 @@ openclaw-docker/
     openclaw/           Dockerfile, entrypoint, render-config.py
     broker-proxy/       Dockerfile, proxy2.py (vendored, hardened)
   templates/
-    workspace/          AGENTS.md, IDENTITY.md, … ({{PLACEHOLDERS}})
+    workspace/          AGENTS.md, IDENTITY.md, USER.md, … ({{PLACEHOLDERS}})
     vault/              headless Obsidian skeleton + .obsidian config
   plugins/workstack/    skill + CLI (no tenant secrets)
   scripts/              new-env, prepare-data-dir, verify
@@ -89,6 +91,15 @@ To re-seed templates (overwrites tenant markdown):
 FORCE_SEED=1 docker compose up -d
 ```
 
+Heartbeat instructions are not a workspace file. After the gateway is up,
+load the seeded scratch text:
+
+```bash
+docker compose exec openclaw openclaw automations list --all
+docker compose exec openclaw openclaw automations scratch <jobId> \
+  --file /data/obsidian/Operations/heartbeat-scratch.md
+```
+
 ## Security
 
 - Never commit `.env` or `data/`.
@@ -98,11 +109,12 @@ FORCE_SEED=1 docker compose up -d
 - Rotate any secret that has lived in `openclaw.json` or `launch.sh` if
   this repo will be shared.
 
-## Versions (pinned to the reference Mac)
+## Versions (pinned to the reference Mac, 2026-09-30)
 
 - Ubuntu 24.04 LTS
-- Node 24.x
-- OpenClaw `2026.7.1-2`
-- `@tobilu/qmd` `2.5.1`
-- `mcporter` `0.11.3`
-- `@openclaw/discord` `2026.7.1`
+- Node `24.21.0` (OpenClaw engines: `>=24.16.0 <25 || >=26.1.0`)
+- OpenClaw `2026.9.7`
+- `@openclaw/discord` `2026.9.7`
+
+Builtin memory ships inside OpenClaw. `@tobilu/qmd` and `mcporter` are not
+part of this runtime.
