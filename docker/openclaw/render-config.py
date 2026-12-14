@@ -7,9 +7,11 @@ every start so the broker URL, vault path, gateway token, and memory
 search settings stay correct after a volume is reused.
 
 OpenClaw 2026.9 removed the QMD memory backend. Builtin memory indexes
-Markdown into a per-agent SQLite database. This renderer writes that
-shape and strips retired keys (memory.backend, memory.qmd,
-agents.defaults.memorySearch, imageGenerationModel) from older volumes.
+Markdown into a per-agent SQLite database. OpenClaw 2026.12 also removed
+agents.defaults.heartbeat and compaction.mode / compaction.model. This
+renderer writes the 2026.12 shape and strips those retired keys from
+older volumes. Heartbeat cadence is an automation job, created by the
+entrypoint after the gateway is listening.
 """
 
 from __future__ import annotations
@@ -26,9 +28,9 @@ TEMPLATE_ROOT = SEED_ROOT / "templates"
 PLUGIN_ROOT = SEED_ROOT / "plugins"
 
 HOME = Path(os.environ.get("HOME", "/home/openclaw"))
-# OPENCLAW_STATE_DIR is the OpenClaw 2026.9 state directory. OPENCLAW_HOME
-# is accepted only as a legacy alias from this repo's earlier templates,
-# where it meant the state directory rather than the account home.
+# OPENCLAW_STATE_DIR is the state directory. OPENCLAW_HOME is accepted only
+# as a legacy alias from this repo's earlier templates, where it meant the
+# state directory rather than the account home.
 OPENCLAW_HOME = Path(
     os.environ.get("OPENCLAW_STATE_DIR")
     or os.environ.get("OPENCLAW_HOME")
@@ -37,7 +39,7 @@ OPENCLAW_HOME = Path(
 WORKSPACE_DIR = Path(os.environ.get("WORKSPACE_DIR", OPENCLAW_HOME / "workspace"))
 OBSIDIAN_VAULT = Path(os.environ.get("OBSIDIAN_VAULT", "/data/obsidian"))
 FORCE_SEED = os.environ.get("FORCE_SEED", "0") == "1"
-OPENCLAW_VERSION = os.environ.get("OPENCLAW_VERSION", "2026.9.7")
+OPENCLAW_VERSION = os.environ.get("OPENCLAW_VERSION", "2026.12.10")
 
 
 def env(name: str, default: str = "") -> str:
@@ -434,35 +436,46 @@ def media_models(existing_agents: dict | None = None) -> dict:
     return {"image": image}
 
 
+def strip_retired_agent_fields(block: dict) -> None:
+    """Remove keys the 2026.12 schema rejects."""
+    if not isinstance(block, dict):
+        return
+    block.pop("heartbeat", None)
+    block.pop("memorySearch", None)
+    block.pop("imageGenerationModel", None)
+    compaction = block.get("compaction")
+    if isinstance(compaction, dict):
+        for key in ("mode", "model", "truncateAfterCompaction", "reserveTokensFloor"):
+            compaction.pop(key, None)
+        flush = compaction.get("memoryFlush")
+        if isinstance(flush, dict):
+            flush.pop("model", None)
+    pruning = block.get("contextPruning")
+    if isinstance(pruning, dict):
+        pruning.pop("keepLastAssistants", None)
+        pruning.pop("minPrunableToolChars", None)
+
+
 def apply_runtime_patches(existing: dict) -> dict:
-    """Drop 2026.7-era keys and re-apply fields that must follow the container."""
+    """Drop retired keys and re-apply fields that must follow the container."""
     primary = env("PRIMARY_MODEL", "local-broker/DO-gpt6-luna")
     fallback = env("FALLBACK_MODEL", "local-broker/AzureGPT5.4-mini")
-    compaction_model = env("COMPACTION_MODEL", fallback)
+    compaction_model = env("COMPACTION_MODEL", "")
 
     memory = memory_config(existing)
-    agents = existing.setdefault("agents", {}).setdefault("defaults", {})
+    agents_root = existing.setdefault("agents", {})
+    agents = agents_root.setdefault("defaults", {})
     legacy_image = agents.get("imageGenerationModel")
-    agents.pop("memorySearch", None)
-    agents.pop("imageGenerationModel", None)
     agents["workspace"] = str(WORKSPACE_DIR)
     image_source = dict(agents)
     if legacy_image is not None:
         image_source["imageGenerationModel"] = legacy_image
     agents["mediaModels"] = media_models(image_source)
-    heartbeat = agents.get("heartbeat")
-    if isinstance(heartbeat, dict):
-        heartbeat.pop("includeSystemPromptSection", None)
-    compaction = agents.get("compaction")
-    if isinstance(compaction, dict):
-        compaction.pop("truncateAfterCompaction", None)
-        compaction.pop("reserveTokensFloor", None)
-        if compaction_model:
-            compaction["model"] = compaction_model
-    pruning = agents.get("contextPruning")
-    if isinstance(pruning, dict):
-        pruning.pop("keepLastAssistants", None)
-        pruning.pop("minPrunableToolChars", None)
+    strip_retired_agent_fields(agents)
+    entries = agents_root.get("entries")
+    if isinstance(entries, dict):
+        for entry in entries.values():
+            strip_retired_agent_fields(entry)
 
     agents.setdefault("model", {})
     if primary:
@@ -510,14 +523,30 @@ def apply_runtime_patches(existing: dict) -> dict:
 
     existing["memory"] = memory
 
+    # plugins install --no-enable must not leave the providers we configured off.
+    entries = existing.setdefault("plugins", {}).setdefault("entries", {})
+    if isinstance(entries, dict):
+        entries.setdefault("github-copilot", {})["enabled"] = truthy(
+            "GITHUB_COPILOT_ENABLED", "false"
+        )
+        entries.setdefault("duckduckgo", {})["enabled"] = truthy(
+            "DUCKDUCKGO_ENABLED", "true"
+        )
+        entries.setdefault("discord", {})["enabled"] = truthy("DISCORD_ENABLED", "true")
+        entries.setdefault("fal", {})["enabled"] = bool(env("FAL_KEY"))
+        entries.setdefault("msteams", {})["enabled"] = False
+        entries.setdefault("canvas", {})["enabled"] = False
+
     meta = existing.setdefault("meta", {})
     meta["lastTouchedVersion"] = OPENCLAW_VERSION
     migrations = meta.setdefault("migrations", {})
     if isinstance(migrations, dict):
         migrations["modelPolicyAllowlist"] = True
         migrations["utilityModelSeparation"] = True
+        migrations["skillWorkshopPlugin"] = True
+        migrations["skillLibraryToolSplit"] = True
 
-    # The 2026.9 schema has no ui.assistant. A leftover key rejects the file.
+    # ui.assistant is not in the schema. A leftover key rejects the file.
     ui = existing.get("ui")
     if isinstance(ui, dict):
         ui.pop("assistant", None)
@@ -532,7 +561,7 @@ def build_openclaw_config() -> dict:
     broker_url = env("LOCAL_BROKER_URL", "http://broker-proxy:18790")
     primary = env("PRIMARY_MODEL", "local-broker/DO-gpt6-luna")
     fallback = env("FALLBACK_MODEL", "local-broker/AzureGPT5.4-mini")
-    compaction = env("COMPACTION_MODEL", fallback)
+    compaction = env("COMPACTION_MODEL", "")
     discord_enabled = truthy("DISCORD_ENABLED", "true")
     workstack_enabled = truthy("WORKSTACK_ENABLED", "true")
     copilot_enabled = truthy("GITHUB_COPILOT_ENABLED", "false")
@@ -582,6 +611,8 @@ def build_openclaw_config() -> dict:
             "migrations": {
                 "modelPolicyAllowlist": True,
                 "utilityModelSeparation": True,
+                "skillWorkshopPlugin": True,
+                "skillLibraryToolSplit": True,
             },
         },
         "agents": {
@@ -595,18 +626,11 @@ def build_openclaw_config() -> dict:
                 "modelPolicy": {"allow": refs},
                 "mediaModels": media_models(None),
                 "contextInjection": "continuation-skip",
-                "heartbeat": {
-                    "every": "30m",
-                    "isolatedSession": True,
-                    "lightContext": True,
-                },
                 "bootstrapTotalMaxChars": 30000,
                 "compaction": {
-                    "mode": "safeguard",
                     "maxActiveTranscriptBytes": "3mb",
                     "keepRecentTokens": 40000,
                     "notifyUser": True,
-                    "model": compaction,
                     "memoryFlush": {"enabled": True, "softThresholdTokens": 6000},
                 },
                 "contextPruning": {

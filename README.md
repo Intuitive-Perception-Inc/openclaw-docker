@@ -19,7 +19,7 @@ seed a host volume a later master program can manage.
 
 | Service | Image base | Listens | Purpose |
 | --- | --- | --- | --- |
-| `openclaw` | Ubuntu 24.04 + Node 24.21.0 | `:18789` | Gateway, Discord, builtin memory, workspace |
+| `openclaw` | Ubuntu 24.04 + Node 24.24.0 | `:18789` | Gateway, Discord, builtin memory, workspace |
 | `broker-proxy` | Ubuntu 24.04 + Python 3.12 | `:18790` (host loopback) | Mints IdentityAccess JWTs, forwards to IntuitiveAIBroker |
 
 The remote broker and IdentityAccess stay hosted. Same as the Mac.
@@ -27,7 +27,7 @@ The remote broker and IdentityAccess stay hosted. Same as the Mac.
 **Obsidian desktop is not installed.** Memory is Markdown in the workspace
 plus a vault at `/data/obsidian`. OpenClaw's builtin engine indexes those
 files into a per-agent SQLite database. The reference install uses keyword
-search (`memory.search.provider` = `none`). QMD was removed in OpenClaw 2026.9.
+search (`memory.search.provider` = `none`). QMD is not part of this runtime.
 
 ## Quick start (local Docker)
 
@@ -48,8 +48,9 @@ make verify                   # /health + /healthz
 Control UI: http://127.0.0.1:18789/
 Paste `OPENCLAW_GATEWAY_TOKEN` from `.env` into Settings.
 
-First boot installs `@openclaw/discord` into the state volume when Discord
-is enabled. Later boots reuse that install.
+First boot installs `@openclaw/discord` and `@openclaw/duckduckgo-plugin`
+into the state volume. Later boots reuse those installs. DuckDuckGo is the
+web search provider. Without that plugin the gateway ignores `tools.web.search`.
 
 ## Project layout
 
@@ -91,8 +92,10 @@ To re-seed templates (overwrites tenant markdown):
 FORCE_SEED=1 docker compose up -d
 ```
 
-Heartbeat instructions are not a workspace file. After the gateway is up,
-load the seeded scratch text:
+Heartbeat is automation job `heartbeat-main` (every 30 minutes). The
+entrypoint creates it after the gateway is healthy and loads
+`data/obsidian/Operations/heartbeat-scratch.md` the first time. Reload scratch
+after editing that file:
 
 ```bash
 docker compose exec openclaw openclaw automations list --all
@@ -109,12 +112,13 @@ docker compose exec openclaw openclaw automations scratch <jobId> \
 - Rotate any secret that has lived in `openclaw.json` or `launch.sh` if
   this repo will be shared.
 
-## Versions (pinned to the reference Mac, 2026-09-30)
+## Versions (pinned to the reference Mac, 2026-12-14)
 
 - Ubuntu 24.04 LTS
-- Node `24.21.0` (OpenClaw engines: `>=24.16.0 <25 || >=26.1.0`)
-- OpenClaw `2026.9.7`
-- `@openclaw/discord` `2026.9.7`
+- Node `24.24.0` (engines `>=24.16.0 <25 || >=26.1.0`; security floor `24.22.1`)
+- OpenClaw `2026.12.10`
+- `@openclaw/discord` `2026.12.10`
+- `@openclaw/duckduckgo-plugin` `2026.12.10`
 
 Builtin memory ships inside OpenClaw. `@tobilu/qmd` and `mcporter` are not
 part of this runtime.

@@ -52,7 +52,7 @@ If WorkStack is unavailable: report it, log it in today's memory file, and pause
 ## Memory
 
 - **Daily notes:** `memory/YYYY-MM-DD.md` holds raw logs. Create `memory/` if needed.
-- **User model:** `USER.md` holds stable preferences, communication style, relationships, and active-project context as imperative directives (`Always`, `Never`, `Prefer`). Precede each directive with `<!-- observed: YYYY-MM-DD | status: active -->`. When a preference changes, mark the old entry `superseded` and rewrite the active directive in place.
+- **User model:** `USER.md` holds stable preferences, communication style, relationships, and active-project context as current imperative directives (`Always`, `Never`, or `Prefer`). When a preference changes, replace that directive in place. Keep dated history in `memory/`, not in `USER.md`.
 - **Long-term:** `MEMORY.md` holds durable non-profile facts and decisions. Load it only in the main private session. Do not load it in Discord, group chats, or sessions with other people.
 - **Dreaming** consolidates qualified short-term signals into `MEMORY.md` in the background. Still write concrete notes as you work. Mental notes do not survive a restart.
 - **`memory_search`:** the default corpus searches workspace memory and `memory.search.extraPaths` (this tenant's vault). `corpus=memory` restricts retrieval to indexed workspace memory files. `corpus=sessions` is transcript-only and stays off unless session indexing is enabled.
@@ -117,11 +117,12 @@ bash {{WORKSPACE_DIR}}/scripts/workspace-validation.sh
 
 ## Automations
 
-Heartbeat cadence is `agents.defaults.heartbeat` (30m, isolated session, light context). The checklist lives in the heartbeat monitor scratch, not in a workspace file. OpenClaw no longer reads `HEARTBEAT.md`.
+Heartbeat is an automation job named `heartbeat-main`, every 30 minutes, isolated, light context, idle-only. OpenClaw 2026.12 does not read `agents.defaults.heartbeat` or `HEARTBEAT.md`. The checklist is that job's scratch.
 
-Seed text for the scratch file is `{{OBSIDIAN_VAULT}}/Operations/heartbeat-scratch.md`. Apply it with the monitor job id from `openclaw automations list --all`:
+The container creates the job on first gateway start when `HEARTBEAT_ENABLED` is true, and loads `{{OBSIDIAN_VAULT}}/Operations/heartbeat-scratch.md` once. Later edits to the job are left in place.
 
 ```bash
+openclaw automations list --all
 openclaw automations scratch <jobId> --file {{OBSIDIAN_VAULT}}/Operations/heartbeat-scratch.md
 ```
 

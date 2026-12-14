@@ -2,7 +2,7 @@
 
 Lean workspace for injected context. Everything else lives in `{{OBSIDIAN_VAULT}}/`.
 
-OpenClaw 2026.9 reads `AGENTS.md`, `SOUL.md`, `IDENTITY.md`, `USER.md`, and `MEMORY.md`. It does not read `HEARTBEAT.md` or `TOOLS.md`. Local tool notes belong in the `## Tools` section of `AGENTS.md`. Heartbeat instructions belong in the monitor scratch.
+OpenClaw reads `AGENTS.md`, `SOUL.md`, `IDENTITY.md`, `USER.md`, and `MEMORY.md`. It does not read `HEARTBEAT.md` or `TOOLS.md`. Local tool notes belong in the `## Tools` section of `AGENTS.md`. Heartbeat instructions belong in the `heartbeat-main` automation scratch. `USER.md` keeps only current directives.
 
 ## Workspace Root
 

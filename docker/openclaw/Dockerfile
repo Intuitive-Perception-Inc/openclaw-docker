@@ -1,16 +1,18 @@
 # Ubuntu 24.04 OpenClaw gateway image.
-# Pins match the reference Mac install (evaluated 2026-09-30):
-#   OpenClaw 2026.9.7, Node 24.21.0, @openclaw/discord 2026.9.7.
+# Pins match the reference Mac install (evaluated 2026-12-14):
+#   OpenClaw 2026.12.10, Node 24.24.0,
+#   @openclaw/discord 2026.12.10, @openclaw/duckduckgo-plugin 2026.12.10.
 #
-# OpenClaw 2026.9.7 engines are `>=24.16.0 <25 || >=26.1.0`.
-# Node 24.15.0 and older are refused: node:sqlite truncates TEXT at
-# embedded NUL bytes. 24.21.0 is the version on the reference machine
-# and the version the rootless installer provisions.
+# Engines remain `>=24.16.0 <25 || >=26.1.0`. Node 24.15.0 is refused
+# because node:sqlite truncates TEXT at embedded NUL. 24.22.1 and 26.12.1
+# are the security-patch floors for the October 2026 eMudhra certificate
+# incident. This image pins 24.24.0, the Node the reference CLI runs on.
 FROM ubuntu:24.04
 
-ARG OPENCLAW_VERSION=2026.9.7
-ARG DISCORD_PLUGIN_VERSION=2026.9.7
-ARG NODE_VERSION=24.21.0
+ARG OPENCLAW_VERSION=2026.12.10
+ARG DISCORD_PLUGIN_VERSION=2026.12.10
+ARG DUCKDUCKGO_PLUGIN_VERSION=2026.12.10
+ARG NODE_VERSION=24.24.0
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
@@ -18,7 +20,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     NPM_CONFIG_UPDATE_NOTIFIER=false \
     NPM_CONFIG_IGNORE_SCRIPTS=false \
     OPENCLAW_VERSION=${OPENCLAW_VERSION} \
-    DISCORD_PLUGIN_VERSION=${DISCORD_PLUGIN_VERSION}
+    DISCORD_PLUGIN_VERSION=${DISCORD_PLUGIN_VERSION} \
+    DUCKDUCKGO_PLUGIN_VERSION=${DUCKDUCKGO_PLUGIN_VERSION}
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -49,7 +52,7 @@ RUN set -eux; \
         | tar -xJ -C /usr/local --strip-components=1; \
     node --version; \
     npm --version; \
-    node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (!((major === 24 && minor >= 16) || (major === 26 && minor >= 1))) { console.error("Node does not satisfy OpenClaw engines"); process.exit(1); }'
+    node -e 'const [major, minor, patch] = process.versions.node.split(".").map(Number); const engines = (major === 24 && minor >= 16) || (major === 26 && minor >= 1) || major > 26; if (!engines) { console.error("Node does not satisfy OpenClaw engines"); process.exit(1); } const secure = (major === 24 && (minor > 22 || (minor === 22 && patch >= 1))) || (major === 26 && (minor > 12 || (minor === 12 && patch >= 1))) || major > 26; if (!secure) { console.error("Node is below the 24.22.1 / 26.12.1 security patch"); process.exit(1); }'
 
 # npm 11+ blocks native install scripts unless the package is listed.
 # sqlite-vec is an optional OpenClaw accelerator. Builtin memory uses
@@ -60,10 +63,12 @@ RUN npm config set --location=global ignore-scripts false \
         "openclaw@${OPENCLAW_VERSION}" \
     && mkdir -p /opt/openclaw/vendor \
     && npm pack "@openclaw/discord@${DISCORD_PLUGIN_VERSION}" --pack-destination /opt/openclaw/vendor \
+    && npm pack "@openclaw/duckduckgo-plugin@${DUCKDUCKGO_PLUGIN_VERSION}" --pack-destination /opt/openclaw/vendor \
     && npm cache clean --force \
     && command -v openclaw \
     && openclaw --version \
-    && find /opt/openclaw/vendor -name 'openclaw-discord-*.tgz' | grep -q .
+    && find /opt/openclaw/vendor -name 'openclaw-discord-*.tgz' | grep -q . \
+    && find /opt/openclaw/vendor -name 'openclaw-duckduckgo-plugin-*.tgz' | grep -q .
 
 # Ubuntu 24.04 already ships uid 1000 as `ubuntu`. Rename so bind mounts
 # stay uid 1000 and paths match /home/openclaw.

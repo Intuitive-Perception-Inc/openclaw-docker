@@ -32,7 +32,7 @@ APPROVED_CORE=(
   "TEAM-SUMMARY.md"
 )
 
-# OpenClaw 2026.9 does not read these. Doctor archives them.
+# OpenClaw does not read these. Doctor can archive them.
 RETIRED_CORE=(
   "HEARTBEAT.md"
   "TOOLS.md"
