@@ -26,12 +26,21 @@ APPROVED_CORE=(
   "IDENTITY.md"
   "USER.md"
   "MEMORY.md"
-  "HEARTBEAT.md"
-  "TOOLS.md"
   "ARCHIVE.md"
   "DECISIONS.md"
   "TEAM.md"
   "TEAM-SUMMARY.md"
+)
+
+# OpenClaw 2026.9 does not read these. Doctor archives them.
+RETIRED_CORE=(
+  "HEARTBEAT.md"
+  "TOOLS.md"
+)
+
+# Created later by dreaming or the operator. Not required at seed time.
+OPTIONAL_CORE=(
+  "DREAMS.md"
 )
 
 APPROVED_FOLDERS=(
@@ -50,7 +59,7 @@ IGNORED_FOLDERS=(
   ".obsidian"
 )
 
-echo "CHECK 1: Verify all 12 core files exist"
+echo "CHECK 1: Verify core files exist"
 for file in "${APPROVED_CORE[@]}"; do
   if [ -f "$WORKSPACE/$file" ]; then
     echo "  OK $file"
@@ -61,12 +70,23 @@ for file in "${APPROVED_CORE[@]}"; do
 done
 echo ""
 
+echo "CHECK 1b: Retired bootstrap files"
+for file in "${RETIRED_CORE[@]}"; do
+  if [ -f "$WORKSPACE/$file" ]; then
+    echo "  WARNING: $file is retired. Run: openclaw doctor --fix"
+    WARNINGS=$((WARNINGS + 1))
+  else
+    echo "  OK $file absent"
+  fi
+done
+echo ""
+
 echo "CHECK 2: No extra MD files in workspace root"
 EXTRA_COUNT=0
 while IFS= read -r -d '' file; do
   BASENAME=$(basename "$file")
   found=0
-  for approved in "${APPROVED_CORE[@]}"; do
+  for approved in "${APPROVED_CORE[@]}" "${RETIRED_CORE[@]}" "${OPTIONAL_CORE[@]}"; do
     if [ "$BASENAME" = "$approved" ]; then
       found=1
       break

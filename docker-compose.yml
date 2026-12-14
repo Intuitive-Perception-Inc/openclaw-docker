@@ -51,10 +51,9 @@ services:
       context: .
       dockerfile: docker/openclaw/Dockerfile
       args:
-        OPENCLAW_VERSION: ${OPENCLAW_VERSION:-2026.7.1-2}
-        QMD_VERSION: ${QMD_VERSION:-2.5.1}
-        MCPORTER_VERSION: ${MCPORTER_VERSION:-0.11.3}
-        DISCORD_PLUGIN_VERSION: ${DISCORD_PLUGIN_VERSION:-2026.7.1}
+        OPENCLAW_VERSION: ${OPENCLAW_VERSION:-2026.9.7}
+        DISCORD_PLUGIN_VERSION: ${DISCORD_PLUGIN_VERSION:-2026.9.7}
+        NODE_VERSION: ${NODE_VERSION:-24.21.0}
     image: openclaw-gateway:local
     container_name: openclaw-gateway
     restart: unless-stopped
@@ -65,10 +64,15 @@ services:
       - .env
     environment:
       HOME: /home/openclaw
-      OPENCLAW_HOME: ${OPENCLAW_HOME:-/home/openclaw/.openclaw}
+      # State dir. Do not set OPENCLAW_HOME here: OpenClaw 2026.9 treats that
+      # name as the account home, and a state-dir value nests config one level
+      # too deep. The entrypoint also unsets a legacy OPENCLAW_HOME from .env.
+      OPENCLAW_STATE_DIR: ${OPENCLAW_STATE_DIR:-/home/openclaw/.openclaw}
       WORKSPACE_DIR: ${WORKSPACE_DIR:-/home/openclaw/.openclaw/workspace}
       OBSIDIAN_VAULT: ${OBSIDIAN_VAULT:-/data/obsidian}
-      QMD_BIN: ${QMD_BIN:-/usr/local/bin/qmd}
+      OPENCLAW_VERSION: ${OPENCLAW_VERSION:-2026.9.7}
+      DISCORD_PLUGIN_VERSION: ${DISCORD_PLUGIN_VERSION:-2026.9.7}
+      MEMORY_SEARCH_PROVIDER: ${MEMORY_SEARCH_PROVIDER:-none}
       LOCAL_BROKER_URL: ${LOCAL_BROKER_URL:-http://broker-proxy:18790}
       LOCAL_BROKER_API_KEY: ${LOCAL_BROKER_API_KEY:-local-dev-broker-key}
       OPENCLAW_GATEWAY_PORT: ${OPENCLAW_GATEWAY_PORT:-18789}
@@ -82,7 +86,6 @@ services:
     volumes:
       - ./data/openclaw:/home/openclaw/.openclaw
       - ./data/obsidian:/data/obsidian
-      - ./data/mcporter:/home/openclaw/.mcporter
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks:
@@ -98,7 +101,7 @@ services:
       interval: 20s
       timeout: 5s
       retries: 10
-      start_period: 45s
+      start_period: 120s
 
 networks:
   openclaw:

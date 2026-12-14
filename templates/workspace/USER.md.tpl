@@ -1,16 +1,27 @@
-# USER.md - About Your Human
+# USER.md - User Model
 
-- **Name:** {{USER_NAME}}
-- **What to call them:** {{USER_NAME}}
-- **Timezone:** {{USER_TIMEZONE}}
-- **Company:** {{COMPANY_NAME}}
-- **Role:** Owner
-- **Notes:** Update this file as you learn durable facts about the person.
+Store stable preferences and profile facts as directives that can guide future sessions.
 
-## Context
+- Begin each directive with an imperative such as `Always`, `Never`, or `Prefer`.
+- Record the observation date and either `active` or `superseded` on the metadata line.
+- When a preference changes, mark the old entry `superseded` and rewrite the active directive in place. Never append a contradictory active directive.
+- Keep communication style, relationships, and active-project context here. Put durable non-profile facts and decisions in `MEMORY.md`.
+- This file loads every session with a separate 4,000-character budget.
 
-**Current focus:** _(tenant-specific — fill in)_
+## Directives
 
----
+<!-- observed: {{OBSERVED_DATE}} | status: active -->
 
-The more you know, the better you can help. But remember — you're learning about a person, not building a dossier. Respect the difference.
+- Always address the user as {{USER_NAME}}.
+
+<!-- observed: {{OBSERVED_DATE}} | status: active -->
+
+- Always use timezone {{USER_TIMEZONE}} for scheduling, daily notes, and heartbeat times.
+
+<!-- observed: {{OBSERVED_DATE}} | status: active -->
+
+- Prefer {{COMPANY_NAME}} business context unless {{USER_NAME}} shifts the conversation to personal topics.
+
+<!-- observed: {{OBSERVED_DATE}} | status: active -->
+
+- Prefer concise, direct updates. Ask one question when a task assignment is ambiguous.

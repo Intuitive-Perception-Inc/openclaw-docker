@@ -18,4 +18,4 @@ When {{USER_NAME}} asks for an image **of {{ASSISTANT_NAME}}** (you, the assista
 
 _(Add a stable physical description here if this tenant uses image generation of the assistant.)_
 
-Full model routing: `TOOLS.md` and `{{OBSIDIAN_VAULT}}/Operations/openclaw-image-generation.md`
+Full model routing: `AGENTS.md` Tools section and `{{OBSIDIAN_VAULT}}/Operations/openclaw-image-generation.md`. Config key: `agents.defaults.mediaModels.image`.

@@ -1,7 +1,9 @@
 # Obsidian vault (headless)
 
 This directory is a **markdown vault**. OpenClaw never talks to the Obsidian
-desktop app. QMD indexes `**/*.md` here and `memory_search` retrieves hits.
+desktop app. Builtin memory search indexes `**/*.md` here through
+`memory.search.extraPaths`, and `memory_search` retrieves hits. The SQLite
+index is derived. These Markdown files stay authoritative.
 
 The `.obsidian/` folder is included so a human can later open this same
 directory as an Obsidian vault (Dataview + Templater recommended). The

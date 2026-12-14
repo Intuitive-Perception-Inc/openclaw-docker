@@ -25,11 +25,12 @@ Generate a gateway token with `./scripts/new-env.sh`.
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `ASSISTANT_NAME` | Darling | `IDENTITY.md`, `ui.assistant` |
-| `USER_NAME` | Sean | `USER.md`, `AGENTS.md` |
-| `USER_TIMEZONE` | America/Chicago | container `TZ`, heartbeat |
+| `ASSISTANT_NAME` | Darling | `IDENTITY.md`, `AGENTS.md` |
+| `USER_NAME` | Sean | `USER.md` directives, `AGENTS.md` |
+| `USER_TIMEZONE` | America/Chicago | container `TZ`, `USER.md`, heartbeat |
 | `COMPANY_NAME` | Intuitive Perception Inc. | `USER.md` |
-| `PRIMARY_MODEL` | `local-broker/DO-DeepSeek-V4-Flash` | must exist on the broker |
+| `PRIMARY_MODEL` | `local-broker/DO-gpt6-luna` | must exist on the broker |
+| `MEMORY_SEARCH_PROVIDER` | `none` | keyword search; set only when an embedding provider is installed |
 | `FALLBACK_MODEL` | `local-broker/AzureGPT5.4-mini` | |
 | `WORKSTACK_ENABLED` | true | set false to skip the plugin |
 | `WORKSTACK_API_URL` | hosted WorkStack | |
@@ -42,30 +43,33 @@ Generate a gateway token with `./scripts/new-env.sh`.
 | --- | --- |
 | `FAL_KEY` | Enables the `fal` image-generation plugin |
 | `GITHUB_COPILOT_ENABLED=true` | Enables Copilot models (needs extra auth on the volume) |
-| `WEATHER_LOCATION` | Heartbeat weather hint |
+| `WEATHER_LOCATION` | Heartbeat scratch weather hint |
 | `FORCE_SEED=1` | Re-copy templates (overwrites tenant markdown) |
 
 ## Files a master program should treat as tenant data
 
 ```
-data/openclaw/workspace/AGENTS.md
+data/openclaw/workspace/AGENTS.md          # contract + ## Tools
 data/openclaw/workspace/IDENTITY.md
 data/openclaw/workspace/SOUL.md
-data/openclaw/workspace/USER.md
+data/openclaw/workspace/USER.md           # dated directives
 data/openclaw/workspace/MEMORY.md
-data/openclaw/workspace/HEARTBEAT.md
-data/openclaw/workspace/TOOLS.md
 data/openclaw/workspace/TEAM.md
 data/openclaw/workspace/TEAM-SUMMARY.md
 data/openclaw/workspace/DECISIONS.md
 data/openclaw/workspace/ARCHIVE.md
 data/openclaw/workspace/memory/*.md
 data/obsidian/**/*.md
-data/openclaw/openclaw.json          # advanced / last-resort
+data/obsidian/Operations/heartbeat-scratch.md
+data/openclaw/openclaw.json               # advanced / last-resort
 ```
 
+`HEARTBEAT.md` and `TOOLS.md` are not seeded. OpenClaw 2026.9 does not read
+them. Apply the heartbeat checklist with `openclaw automations scratch`.
+
 Restart the `openclaw` service after changing `openclaw.json`. Markdown
-workspace files are re-read on the next session / heartbeat; no rebuild.
+workspace files are re-read on the next session. Heartbeat scratch is read
+from the monitor job, not from the workspace.
 
 ## Discord bot checklist (per tenant)
 

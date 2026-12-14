@@ -6,14 +6,13 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DATA="${OPENCLAW_DATA_DIR:-$ROOT/data}"
 
 mkdir -p \
-  "$DATA/openclaw/workspace" \
-  "$DATA/openclaw/agents/main/qmd/xdg-config/qmd" \
-  "$DATA/openclaw/agents/main/qmd/xdg-cache" \
+  "$DATA/openclaw/workspace/memory" \
+  "$DATA/openclaw/agents/main/agent" \
+  "$DATA/openclaw/extensions" \
   "$DATA/openclaw/plugin-skills" \
   "$DATA/openclaw/credentials" \
   "$DATA/openclaw/tmp" \
-  "$DATA/obsidian" \
-  "$DATA/mcporter"
+  "$DATA/obsidian"
 
 # Official/OpenClaw images and this image both expect uid 1000.
 if [[ "$(uname -s)" == "Linux" ]] && [[ "$(id -u)" -eq 0 ]]; then
@@ -23,4 +22,4 @@ fi
 echo "Prepared data directory at $DATA"
 echo "  $DATA/openclaw  -> /home/openclaw/.openclaw"
 echo "  $DATA/obsidian  -> /data/obsidian"
-echo "  $DATA/mcporter  -> /home/openclaw/.mcporter"
+echo "Builtin memory index is created at agents/main/agent/openclaw-agent.sqlite on first search."
