@@ -1,34 +1,39 @@
 # Evaluation of the current Mac OpenClaw install
 
-Evaluated 2026-09-30 from the live machine at `/Users/seancorder/.openclaw`.
+Evaluated 2026-12-14 from the live machine at `/Users/seancorder/.openclaw`.
 
 This is the reference system the Docker project is designed to reproduce.
-The previous evaluation (2026-08-13) described OpenClaw `2026.7.1-2` on
-Node `v24.15.0` with QMD as the memory backend. That stack no longer matches
-the running install.
+Earlier evaluations described OpenClaw `2026.7.1-2` with QMD (2026-08-13)
+and OpenClaw `2026.9.7` on Node `24.21.0` (2026-09-30). The running install
+is now OpenClaw `2026.12.10`.
 
 ## Running processes
 
 | Process | How it is started | Port |
 | --- | --- | --- |
-| OpenClaw gateway `2026.9.7` (`c074824`) | LaunchAgent `ai.openclaw.gateway` | `127.0.0.1:18789` |
+| OpenClaw gateway `2026.12.10` (`0f68edc`) | LaunchAgent `ai.openclaw.gateway` | `127.0.0.1:18789` |
 | `proxy2.py` (local-broker-proxy) | Manual / `launch.sh` in a terminal | `127.0.0.1:18790` |
 
-Node is `v24.21.0` via nvm. Global packages: `openclaw@2026.9.7`,
-`@tobilu/qmd@2.5.1` (leftover binary, not used by the gateway),
-`mcporter@0.11.3` (leftover; `~/.openclaw/package.json` still lists it).
-Python for the proxy is 3.12.
+The CLI package is installed under nvm Node `v24.21.0` and re-executes on
+the nvm default, Node `v24.24.0`. Python for the proxy is 3.12.
+`~/.openclaw/package.json` still lists leftover `mcporter`.
 
-`@openclaw/discord@2026.9.7` is installed under `~/.openclaw/extensions/discord`.
-It is an official external plugin, not part of the core npm package.
+`@openclaw/discord` is installed under `~/.openclaw/extensions/discord` at
+`2026.12.9`. The official catalog for CLI `2026.12.10` publishes
+`@openclaw/discord@2026.12.10`. This image installs the catalog build that
+matches the CLI. DuckDuckGo search is the external plugin
+`@openclaw/duckduckgo-plugin` (also `2026.12.10`). The reference config
+enables that plugin id. Upwork is enabled on the Mac and is not part of
+this image.
 
 ## Why the runtime moved
 
-OpenClaw `2026.9.3` raised the Node floor to `>=24.16.0 <25 || >=26.1.0`
-because Node `24.15.0` truncates `node:sqlite` TEXT values at embedded NUL
-bytes. The reference machine is on `24.21.0`, which is also the version the
-rootless installer provisions. Node 26.1+ is allowed by the engines field.
-This image pins `24.21.0` so a droplet matches the machine that was evaluated.
+Engines are still `>=24.16.0 <25 || >=26.1.0`. Node `24.15.0` truncates
+`node:sqlite` TEXT at embedded NUL bytes. OpenClaw 2026.12 also warns unless
+Node is at least `24.22.1` or `26.12.1`, the releases that reject certificate
+keys compromised in the October 2026 eMudhra incident. The reference process
+runs `24.24.0`. The rootless installer provisions `24.22.1` by default. This
+image pins `24.24.0`. Node 26 remains upstream's recommended major.
 
 OpenClaw 2026.9 removed the QMD memory backend. Builtin memory is the only
 engine. `openclaw doctor --fix` deletes `memory.backend`, `memory.qmd`, and
@@ -57,8 +62,9 @@ Discord / MS Teams / Control UI
 
 OpenClaw does not embed a chat model. Primary inference on the Mac is
 `local-broker/DO-gpt6-luna` with fallback `local-broker/AzureGPT5.4-mini`.
-Compaction on the Mac uses GitHub Copilot Haiku. Docker defaults compaction
-to the broker fallback so a tenant does not need a Copilot token.
+Compaction no longer has its own model field. It uses the session model.
+`COMPACTION_MODEL` is only an optional allowlist entry for an automation
+override. GitHub Copilot stays off unless `GITHUB_COPILOT_ENABLED=true`.
 
 ## OpenClaw home layout
 
@@ -70,8 +76,9 @@ Important paths under `~/.openclaw`:
 | `workspace/` | Bootstrap files + daily memory | Yes, templates |
 | `plugin-skills/workstack/` | Task backend CLI + skill | Yes |
 | `agents/main/agent/openclaw-agent.sqlite` | Sessions, transcripts, and the memory index | Volume only, created at runtime |
-| `extensions/discord/` | `@openclaw/discord@2026.9.7` | Installed on first boot from the image tarball or npm |
-| `memory/` | Older daily notes plus a migrated `main.sqlite` | Do not bake. Not the 2026.9 index |
+| `extensions/discord/` | `@openclaw/discord@2026.12.10` | Installed on first boot from the image tarball or npm |
+| `extensions/` DuckDuckGo | `@openclaw/duckduckgo-plugin@2026.12.10` | Installed on first boot. Web search stays unwired without it |
+| `memory/` | Older daily notes plus a migrated `main.sqlite` | Do not bake. Not the builtin index |
 | `state/openclaw.sqlite` | Shared state, including monitor scratch | Volume only |
 | `service-env/` | LaunchAgent env wrapper | Replaced by Compose env |
 | `credentials/` | Copilot token, etc. | Volume, optional |
@@ -87,8 +94,12 @@ node .../openclaw/dist/index.js gateway --port 18789
 Env wrapper injects `DISCORD_BOT_TOKEN` and `FAL_KEY`. `gateway.bind` is
 `loopback` on the Mac.
 
-`openclaw.json` records `meta.lastTouchedVersion` = `2026.9.7` and
-`meta.migrations.modelPolicyAllowlist` plus `utilityModelSeparation`.
+`openclaw.json` records `meta.lastTouchedVersion` = `2026.12.10`. Migrations
+recorded on the reference file are `modelPolicyAllowlist`,
+`utilityModelSeparation`, `skillWorkshopPlugin`, and `skillLibraryToolSplit`.
+`agents.defaults.heartbeat` is gone. The 30-minute check is automation job
+`heartbeat-main`. `compaction` keeps transcript limits and memory flush, and
+no longer accepts `mode` or `model`.
 
 ## Memory
 
@@ -129,9 +140,10 @@ Dreaming (bundled `memory-core`) is on by default. It promotes qualified
 short-term signals into `MEMORY.md` and can write `DREAMS.md`. The default
 heartbeat does not maintain memory files.
 
-`USER.md` is a directive user model: each preference is an imperative line
-with `<!-- observed: YYYY-MM-DD | status: active -->`. Contradictions are
-superseded in place. The file has its own 4,000-character budget.
+`USER.md` is a directive user model: current lines start with `Always`,
+`Never`, or `Prefer`, with no date or status metadata. Replace a changed
+directive in place and keep history in daily notes. The file has its own
+4,000-character budget.
 
 `.obsidian/` on the vault still has Dataview and Templater for a human using
 the Obsidian GUI. OpenClaw never loads them. The `obsidian` and
@@ -141,7 +153,7 @@ the Obsidian GUI. OpenClaw never loads them. The `obsidian` and
 
 Current creation templates (package `docs/reference/templates/`):
 
-| File | Status in 2026.9 |
+| File | Status in 2026.12 |
 | --- | --- |
 | `AGENTS.md` | Required. Operating instructions. Local tool notes go in `## Tools`. |
 | `SOUL.md` | Required. Persona. |
@@ -156,7 +168,7 @@ Current creation templates (package `docs/reference/templates/`):
 The reference workspace still contains `HEARTBEAT.md` and `TOOLS.md` because
 doctor has not archived them yet. `AGENTS.md` and `MEMORY.md` already describe
 builtin memory. `TOOLS.md` still mentions QMD and `imageGenerationModel`;
-those lines are stale. New agents seeded by this repo follow the 2026.9
+those lines are stale. New agents seeded by this repo follow the 2026.12
 templates and keep the tenant conventions (WorkStack, vault placement,
 assignment rules, portrait routing) inside `AGENTS.md`.
 
@@ -220,7 +232,7 @@ WorkStack uses the same agent id and secret against IdentityAccess.
 | Mac | Docker / Ubuntu |
 | --- | --- |
 | LaunchAgent plist | Compose `restart: unless-stopped` |
-| nvm Node `v24.21.0` | Official Node `24.21.0` tarball (amd64 and arm64) |
+| CLI re-exec on Node `v24.24.0` | Official Node `24.24.0` tarball (amd64 and arm64) |
 | `gateway.bind = loopback` | `lan` (container port publish) |
 | `127.0.0.1:18790` broker | Compose DNS `http://broker-proxy:18790` |
 | `proxy2.py` bind 127.0.0.1 | bind `0.0.0.0` |
@@ -228,16 +240,16 @@ WorkStack uses the same agent id and secret against IdentityAccess.
 | State dir `~/.openclaw` | `OPENCLAW_STATE_DIR=/home/openclaw/.openclaw` |
 | Case-insensitive `obsidian` / `Obsidian` | One path: `/data/obsidian` |
 | Apple skills (already disabled) | Stay disabled |
-| GitHub Copilot compaction | Default compaction to the broker fallback |
+| GitHub Copilot enabled on the Mac | Off unless `GITHUB_COPILOT_ENABLED=true` |
 | QMD GGUF cache | Not used. Builtin index is created in the agent SQLite file |
-| `HEARTBEAT.md` / `TOOLS.md` | Not seeded. Checklist is vault `Operations/heartbeat-scratch.md` |
+| `HEARTBEAT.md` / `TOOLS.md` | Not seeded. Checklist is the `heartbeat-main` automation scratch |
 
 ### `OPENCLAW_HOME` means something else now
 
-In OpenClaw 2026.9, `OPENCLAW_HOME` replaces the account home. The state
-directory is `$OPENCLAW_HOME/.openclaw` unless `OPENCLAW_STATE_DIR` is set.
-This repo used to set `OPENCLAW_HOME=/home/openclaw/.openclaw`. On 2026.9
-that hides `openclaw.json` at `/home/openclaw/.openclaw/.openclaw/openclaw.json`.
+`OPENCLAW_HOME` replaces the account home. The state directory is
+`$OPENCLAW_HOME/.openclaw` unless `OPENCLAW_STATE_DIR` is set. This repo used
+to set `OPENCLAW_HOME=/home/openclaw/.openclaw`. That hides `openclaw.json`
+at `/home/openclaw/.openclaw/.openclaw/openclaw.json`.
 Compose sets `OPENCLAW_STATE_DIR` and the entrypoint drops a legacy
 `OPENCLAW_HOME` that points at the state directory.
 

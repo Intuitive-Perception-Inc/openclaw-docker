@@ -1,6 +1,6 @@
 # Heartbeat scratch
 
-Loaded into the heartbeat monitor with:
+Loaded into the `heartbeat-main` automation scratch with:
 
 ```bash
 openclaw automations scratch <jobId> --file {{OBSIDIAN_VAULT}}/Operations/heartbeat-scratch.md

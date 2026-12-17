@@ -1,8 +1,6 @@
 # OpenClaw Heartbeat Runbook
 
-Heartbeat config lives in `agents.defaults.heartbeat` (`every: 30m`, `isolatedSession: true`, `lightContext: true`).
-
-The checklist is the heartbeat monitor scratch, not a workspace file. OpenClaw 2026.9 does not read `HEARTBEAT.md`. `openclaw doctor --fix` archives a leftover `HEARTBEAT.md` into monitor scratch.
+Heartbeat is the automation job `heartbeat-main`: every 30 minutes, isolated session, light context, idle-only, scratch skipped when the checklist is empty. OpenClaw 2026.12 rejects `agents.defaults.heartbeat`. It does not read `HEARTBEAT.md`. `openclaw doctor --fix` can import a leftover `HEARTBEAT.md` into scratch when you run it interactively.
 
 Scratch seed: `{{OBSIDIAN_VAULT}}/Operations/heartbeat-scratch.md`
 

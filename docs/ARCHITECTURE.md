@@ -7,7 +7,7 @@ working Mac OpenClaw install, with secrets and per-tenant identity kept
 out of the image. A later master program can write files on the host
 volume without rebuilding.
 
-Evaluated against OpenClaw `2026.9.7` on Node `24.21.0`. See
+Evaluated against OpenClaw `2026.12.10` on Node `24.24.0`. See
 [EVALUATION.md](EVALUATION.md).
 
 ## Services
@@ -17,7 +17,7 @@ Evaluated against OpenClaw `2026.9.7` on Node `24.21.0`. See
                  │  docker compose  (one tenant)       │
                  │                                     │
   Discord   ───► │  openclaw-gateway :18789            │
-  Control UI ──► │    Ubuntu 24.04 + Node 24.21.0      │
+  Control UI ──► │    Ubuntu 24.04 + Node 24.24.0      │
                  │    openclaw + builtin memory        │
                  │         │                           │
                  │         │ http://broker-proxy:18790 │
@@ -93,7 +93,7 @@ and rewrites `openclaw.json` from the template.
 
 Nothing secret is `COPY`ed into the image.
 
-Do not set `OPENCLAW_HOME` to the state directory. OpenClaw 2026.9 uses
+Do not set `OPENCLAW_HOME` to the state directory. OpenClaw uses
 `OPENCLAW_HOME` as the account home. The entrypoint unsets that variable
 when it equals `OPENCLAW_STATE_DIR`.
 
@@ -102,10 +102,11 @@ when it equals `OPENCLAW_STATE_DIR`.
 **openclaw-gateway**
 
 - Ubuntu 24.04
-- Node `24.21.0` from the official nodejs.org tarball (amd64 or arm64)
-- `openclaw@2026.9.7`
-- vendored `@openclaw/discord@2026.9.7` tarball, installed into the volume
-  on first boot (`openclaw plugins install`)
+- Node `24.24.0` from the official nodejs.org tarball (amd64 or arm64)
+- `openclaw@2026.12.10`
+- vendored `@openclaw/discord@2026.12.10` and
+  `@openclaw/duckduckgo-plugin@2026.12.10` tarballs, installed into the
+  volume on first boot (`openclaw plugins install`)
 - `/opt/openclaw/templates` and `/opt/openclaw/plugins/workstack`
 - `render-config.py` + entrypoint
 - Runs as uid 1000 (`openclaw`) via tini + gosu
@@ -134,9 +135,10 @@ Search is keyword-only unless `MEMORY_SEARCH_PROVIDER` names an embedding
 provider. The index is derived. Markdown is authoritative.
 
 Heartbeat checklist text is seeded at
-`/data/obsidian/Operations/heartbeat-scratch.md` and applied to the monitor
-job with `openclaw automations scratch`. It is not injected as a bootstrap
-file.
+`/data/obsidian/Operations/heartbeat-scratch.md`. The entrypoint creates
+automation `heartbeat-main` (every 30 minutes) and loads that file into the
+job's scratch once. It is not injected as a bootstrap file. `openclaw.json`
+does not contain `agents.defaults.heartbeat`.
 
 ## Network and bind modes
 

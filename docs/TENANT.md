@@ -52,7 +52,7 @@ Generate a gateway token with `./scripts/new-env.sh`.
 data/openclaw/workspace/AGENTS.md          # contract + ## Tools
 data/openclaw/workspace/IDENTITY.md
 data/openclaw/workspace/SOUL.md
-data/openclaw/workspace/USER.md           # dated directives
+data/openclaw/workspace/USER.md           # current directives
 data/openclaw/workspace/MEMORY.md
 data/openclaw/workspace/TEAM.md
 data/openclaw/workspace/TEAM-SUMMARY.md
@@ -64,12 +64,13 @@ data/obsidian/Operations/heartbeat-scratch.md
 data/openclaw/openclaw.json               # advanced / last-resort
 ```
 
-`HEARTBEAT.md` and `TOOLS.md` are not seeded. OpenClaw 2026.9 does not read
-them. Apply the heartbeat checklist with `openclaw automations scratch`.
+`HEARTBEAT.md` and `TOOLS.md` are not seeded. OpenClaw does not read them.
+The first gateway start creates automation `heartbeat-main` and loads
+`heartbeat-scratch.md`. Later scratch edits use `openclaw automations scratch`.
 
 Restart the `openclaw` service after changing `openclaw.json`. Markdown
 workspace files are re-read on the next session. Heartbeat scratch is read
-from the monitor job, not from the workspace.
+from the automation job, not from the workspace.
 
 ## Discord bot checklist (per tenant)
 
